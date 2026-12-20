@@ -17,6 +17,7 @@ class OffersScreen extends ConsumerStatefulWidget {
 }
 
 class _OffersScreenState extends ConsumerState<OffersScreen> {
+  String? selectedCategory;
   String sort = 'discount_desc';
   int minDiscount = 0;
   String price = 'all';
@@ -222,6 +223,7 @@ class _OffersScreenState extends ConsumerState<OffersScreen> {
   @override
   Widget build(BuildContext context) {
     final state = ref.watch(offersProductsProvider);
+    final categories = ref.watch(categoriesProvider).valueOrNull ?? [];
     final favorites = ref.watch(wishlistIdsProvider).valueOrNull ?? <String>{};
     final dark = Theme.of(context).brightness == Brightness.dark;
 
@@ -233,7 +235,17 @@ class _OffersScreenState extends ConsumerState<OffersScreen> {
           onRetry: () => ref.invalidate(offersProductsProvider),
         ),
         data: (all) {
-          final list = _apply(all);
+          final roots = categories.where((c) => c.enabled && c.isRoot && !c.showAsMore && c.actionType == 'category').toList();
+          final parents = {for (final c in categories) c.id: c.parentId};
+          String? rootOf(String? id) {
+            final seen = <String>{};
+            while (id != null && seen.add(id) && parents[id] != null) {
+              id = parents[id];
+            }
+            return id;
+          }
+          final active = roots.any((c) => c.id == selectedCategory) ? selectedCategory : null;
+          final list = _apply(all).where((p) => active == null || rootOf(p.categoryId) == active).toList();
           return Column(
             children: [
               SizedBox(
@@ -289,6 +301,21 @@ class _OffersScreenState extends ConsumerState<OffersScreen> {
                   ),
                 ),
               ),
+              if (roots.isNotEmpty)
+                SizedBox(
+                  height: 48,
+                  child: ListView(
+                    scrollDirection: Axis.horizontal,
+                    padding: const EdgeInsets.symmetric(horizontal: 17, vertical: 6),
+                    children: [
+                      _Chip('الكل', active == null, () => setState(() => selectedCategory = null)),
+                      for (final c in roots) ...[
+                        const SizedBox(width: 8),
+                        _Chip(c.name, active == c.id, () => setState(() => selectedCategory = c.id)),
+                      ],
+                    ],
+                  ),
+                ),
               Expanded(
                 child: list.isEmpty
                     ? Center(
@@ -428,7 +455,7 @@ class _Chip extends StatelessWidget {
             label,
             style: TextStyle(
               fontSize: 10,
-              color: selected ? Theme.of(context).colorScheme.surface : null,
+              color: selected ? Colors.white : null,
             ),
           ),
         ),
